@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sinha WebAssembly Demo</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { font-family: system-ui, sans-serif; margin: 0; padding: 2rem; background: #12151c; color: #e8eaf0; }
+    main { max-width: 860px; margin: 0 auto; }
+    h1 { margin-top: 0; font-size: 1.6rem; }
+    .badge { color: #f5c451; font-weight: 600; }
+    label { display: block; margin: 1rem 0 .35rem; font-size: .9rem; color: #aeb7c8; }
+    input, textarea { width: 100%; box-sizing: border-box; font: inherit; padding: .6rem;
+      border-radius: 8px; border: 1px solid #333b4d; background: #1a1f2a; color: #e8eaf0; }
+    textarea { min-height: 110px; resize: vertical; font-family: ui-monospace, monospace; font-size: .85rem; }
+    .row { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+    button { font: inherit; padding: .5rem .9rem; border-radius: 8px; border: 1px solid #3a4a66;
+      background: #22304a; color: #e8eaf0; cursor: pointer; }
+    button:hover { background: #2c3f61; }
+    button:disabled { opacity: .5; cursor: wait; }
+    .output { margin-top: 1.25rem; }
+    .error { color: #ff7b72; white-space: pre-wrap; }
+    .note { margin-top: 2rem; font-size: .82rem; color: #93a0b5; line-height: 1.5; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Sinha <span class="badge">WebAssembly</span> Demo</h1>
+  <p id="status">Loading WebAssembly module…</p>
+
+  <label for="password">Password</label>
+  <input id="password" type="text" value="correct horse battery staple" autocomplete="off">
+
+  <label for="text">Message</label>
+  <textarea id="text">Sinha on the web</textarea>
+
+  <div class="row">
+    <button id="btn-hash" disabled>Hash</button>
+    <button id="btn-mac" disabled>MAC (password as key)</button>
+    <button id="btn-encrypt" disabled>Encrypt</button>
+    <button id="btn-decrypt" disabled>Decrypt</button>
+    <button id="btn-keygen" disabled>RSA Keygen (1024-bit demo)</button>
+    <button id="btn-selftest" disabled>Self-test</button>
+  </div>
+
+  <label for="output">Output</label>
+  <textarea id="output" class="output" readonly></textarea>
+  <div id="err" class="error"></div>
+
+  <p class="note">
+    This demo runs the full Sinha C++17 library compiled to WebAssembly. Browser
+    encryption uses a low-cost demo KDF (logn=14) so it stays interactive; the
+    native CLI/library defaults to memory-hard logn=20. Sinha is experimental
+    and has not received independent cryptanalysis — do not use it for real
+    secrets.
+  </p>
+</main>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  function setBusy(busy) {
+    document.querySelectorAll('button').forEach(function (b) { b.disabled = busy || !ready; });
+  }
+  var ready = false;
+  var mod = null;
+
+  function callString(name, args) {
+    var ptr = mod.ccall(name, 'number', args.map(function () { return 'string'; }), args);
+    if (!ptr) {
+      var eptr = mod.ccall('sinha_web_last_error', 'number', [], []);
+      var msg = eptr ? mod.UTF8ToString(eptr) : 'unknown error';
+      if (eptr) mod.ccall('sinha_web_free', null, ['number'], [eptr]);
+      throw new Error(msg);
+    }
+    try {
+      return mod.UTF8ToString(ptr);
+    } finally {
+      mod.ccall('sinha_web_free', null, ['number'], [ptr]);
+    }
+  }
+
+  function run(fn) {
+    $('err').textContent = '';
+    setBusy(true);
+    // Yield once so the busy state paints before synchronous Wasm work starts.
+    setTimeout(function () {
+      try {
+        var value = fn();
+        if (typeof value === 'string' && value.indexOf('"fingerprint"') !== -1) {
+          try {
+            var parsed = JSON.parse(value);
+            value = 'Fingerprint: ' + parsed.fingerprint + '\nBits: ' + parsed.bits +
+              '\n\nPublic key:\n' + parsed.public + '\n\nPrivate key (demo, unsealed):\n' + parsed.private;
+          } catch (_) { /* show raw JSON */ }
+        }
+        $('output').value = value;
+      } catch (e) {
+        $('err').textContent = e && e.message ? e.message : String(e);
+      } finally {
+        setBusy(false);
+      }
+    }, 0);
+  }
+
+  function bind(id, fn) { $(id).addEventListener('click', function () { run(fn); }); }
+
+  SinhaWeb().then(function (m) {
+    mod = m;
+    ready = true;
+    $('status').textContent = 'Sinha ' + callString('sinha_web_version', []) +
+      ' WebAssembly runtime ready.';
+    setBusy(false);
+
+    bind('btn-hash', function () { return callString('sinha_web_hash', [$('text').value]); });
+    bind('btn-mac', function () {
+      return callString('sinha_web_mac', [$('password').value, $('text').value]);
+    });
+    bind('btn-encrypt', function () {
+      $('output').value = callString('sinha_web_encrypt', [$('password').value, $('text').value]);
+      return $('output').value;
+    });
+    bind('btn-decrypt', function () {
+      return callString('sinha_web_decrypt', [$('password').value, $('text').value.trim()]);
+    });
+    bind('btn-keygen', function () { return callString('sinha_web_keygen', []); });
+    bind('btn-selftest', function () { return callString('sinha_web_self_test', []); });
+  }).catch(function (e) {
+    $('status').textContent = 'Failed to load WebAssembly module.';
+    $('err').textContent = e && e.message ? e.message : String(e);
+  });
+})();
+</script>
+</body>
+</html>

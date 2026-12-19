@@ -1,0 +1,427 @@
+name: Release Builds
+
+# Builds cross-platform `sinha` binaries and attaches them (plus SHA-256
+# checksums and benchmark results embedded in the notes) to a GitHub Release.
+#
+# Triggers:
+#   - GitHub Release published (the only trigger: publishing a new release)
+# Branch commits and ordinary tag pushes do not trigger a release build/upload.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ github.event.release.tag_name }}
+
+jobs:
+  # ------------------------------------------------------------------ 1. version
+  verify:
+    name: Verify release tag matches VERSION
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - name: Check tag and read version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(sed -nE 's/^project\(sinha VERSION ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' CMakeLists.txt | head -n1)"
+          HEADER_VERSION="$(sed -nE 's/.*VERSION = "([0-9]+\.[0-9]+\.[0-9]+)".*/\1/p' include/sinha/common.hpp | head -n1)"
+          TAG="${RELEASE_TAG#v}"
+          if [ -z "$VERSION" ] || [ "$TAG" != "$VERSION" ]; then
+            echo "Release tag '${RELEASE_TAG}' does not match Sinha VERSION '${VERSION}'" >&2
+            exit 1
+          fi
+          if [ "$HEADER_VERSION" != "$VERSION" ]; then
+            echo "include/sinha/common.hpp VERSION '${HEADER_VERSION}' does not match CMake VERSION '${VERSION}'" >&2
+            exit 1
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Version OK: ${VERSION} (tag ${RELEASE_TAG})"
+
+  # ------------------------------------------------------------------- 2. tests
+  test:
+    name: Test ${{ matrix.name }}
+    needs: [verify]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux x64
+            os: ubuntu-latest
+            kind: linux
+          - name: Windows x64
+            os: windows-latest
+            kind: windows
+            msystem: UCRT64
+            msys-prefix: ucrt-x86_64
+          - name: Windows x86
+            os: windows-latest
+            kind: windows
+            msystem: MINGW32
+            msys-prefix: i686
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - uses: msys2/setup-msys2@v2
+        if: matrix.kind == 'windows'
+        with:
+          msystem: ${{ matrix.msystem }}
+          install: >-
+            mingw-w64-${{ matrix.msys-prefix }}-gcc
+            mingw-w64-${{ matrix.msys-prefix }}-cmake
+            mingw-w64-${{ matrix.msys-prefix }}-ninja
+
+      - name: Build and test (Linux)
+        if: matrix.kind == 'linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSINHA_BUILD_STATIC=ON
+          cmake --build build -j 4
+          ctest --test-dir build --output-on-failure
+          ./build/bin/sinha --version
+          ./build/bin/sinha selftest
+          ./build/bin/sinha smoke
+
+      - name: Build and test (Windows)
+        if: matrix.kind == 'windows'
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSINHA_BUILD_STATIC=ON
+          cmake --build build -j 4
+          ctest --test-dir build --output-on-failure
+          ./build/bin/sinha.exe --version
+          ./build/bin/sinha.exe selftest
+          ./build/bin/sinha.exe smoke
+
+  # ------------------------------------------------------------------ 3. interop
+  interop:
+    name: Interop against PyPI Sinha 1.2.0
+    needs: [verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python reference package from PyPI
+        run: python -m pip install --upgrade pip "Sinha==1.2.0"
+
+      - name: Build C++ interop helper
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j 4
+
+      - name: Cross-language interoperability checks
+        shell: bash
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          set -euo pipefail
+          export LD_LIBRARY_PATH="$PWD/build/lib:${LD_LIBRARY_PATH:-}"
+          python scripts/interop.py
+
+  # -------------------------------------------------------------------- 4. build
+  build:
+    name: Package ${{ matrix.name }}
+    needs: [verify, test, interop]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux x64
+            platform: linux-x64
+            os: ubuntu-latest
+            kind: linux
+          - name: Windows x64
+            platform: windows-x64
+            os: windows-latest
+            kind: windows
+            msystem: UCRT64
+            msys-prefix: ucrt-x86_64
+          - name: Windows x86
+            platform: windows-x86
+            os: windows-latest
+            kind: windows
+            msystem: MINGW32
+            msys-prefix: i686
+          - name: Web / WebAssembly
+            platform: web-wasm
+            os: ubuntu-latest
+            kind: wasm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - uses: msys2/setup-msys2@v2
+        if: matrix.kind == 'windows'
+        with:
+          msystem: ${{ matrix.msystem }}
+          install: >-
+            mingw-w64-${{ matrix.msys-prefix }}-gcc
+            mingw-w64-${{ matrix.msys-prefix }}-cmake
+            mingw-w64-${{ matrix.msys-prefix }}-ninja
+            zip
+
+      - uses: mymindstorm/setup-emsdk@v14
+        if: matrix.kind == 'wasm'
+        with:
+          version: 3.1.61
+
+      - name: Build and package (Linux)
+        if: matrix.kind == 'linux'
+        shell: bash
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          PKG="sinha-${VERSION}-${PLATFORM}"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSINHA_BUILD_STATIC=ON
+          cmake --build build -j 4
+          rm -rf "dist/${PKG}"
+          mkdir -p "dist/${PKG}"
+          cmake --install build --prefix "$PWD/dist/${PKG}"
+          cp README.md SECURITY.md LICENSE "dist/${PKG}/"
+          test -x "dist/${PKG}/bin/sinha"
+          test -f "dist/${PKG}/lib/libsinha.so"
+          test -f "dist/${PKG}/include/sinha_api.h"
+          tar -C dist -czf "dist/${PKG}.tar.gz" "${PKG}"
+          (cd dist && sha256sum "${PKG}.tar.gz" > "${PKG}.tar.gz.sha256")
+          ls -l "dist/${PKG}.tar.gz" "dist/${PKG}.tar.gz.sha256"
+          cat "dist/${PKG}.tar.gz.sha256"
+
+      - name: Build and package (Windows)
+        if: matrix.kind == 'windows'
+        shell: msys2 {0}
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          PKG="sinha-${VERSION}-${PLATFORM}"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSINHA_BUILD_STATIC=ON
+          cmake --build build -j 4
+          mkdir -p dist
+          rm -rf "dist/${PKG}"
+          mkdir -p "dist/${PKG}"
+          cmake --install build --prefix "$(pwd -W)/dist/${PKG}"
+          cp README.md SECURITY.md LICENSE "dist/${PKG}/"
+          test -f "dist/${PKG}/bin/sinha.exe"
+          test -f "dist/${PKG}/bin/sinha.dll"
+          test -f "dist/${PKG}/lib/libsinha.dll.a"
+          test -f "dist/${PKG}/include/sinha_api.h"
+          (cd dist && zip -q -r "${PKG}.zip" "${PKG}")
+          (cd dist && sha256sum "${PKG}.zip" > "${PKG}.zip.sha256")
+          ls -l "dist/${PKG}.zip" "dist/${PKG}.zip.sha256"
+          cat "dist/${PKG}.zip.sha256"
+
+      - name: Build and package (WebAssembly)
+        if: matrix.kind == 'wasm'
+        shell: bash
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          PKG="sinha-${VERSION}-${PLATFORM}"
+          emcmake cmake -S . -B build-web -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DSINHA_BUILD_WEB=ON \
+            -DSINHA_BUILD_SHARED=OFF \
+            -DSINHA_BUILD_TESTS=OFF \
+            -DSINHA_BUILD_BENCHMARKS=OFF \
+            -DSINHA_BUILD_TOOLS=OFF
+          cmake --build build-web -j 2
+          node build-web/web/smoke_node.js
+          rm -rf "dist/${PKG}"
+          mkdir -p "dist/${PKG}"
+          for file in index.html sinha_web.js sinha_web.wasm smoke_node.js; do
+            test -f "build-web/web/${file}"
+            cp "build-web/web/${file}" "dist/${PKG}/${file}"
+          done
+          cp README.md SECURITY.md LICENSE "dist/${PKG}/"
+          cp web/README.md "dist/${PKG}/WEB-DEMO.md"
+          tar -C dist -czf "dist/${PKG}.tar.gz" "${PKG}"
+          (cd dist && sha256sum "${PKG}.tar.gz" > "${PKG}.tar.gz.sha256")
+          ls -l "dist/${PKG}.tar.gz" "dist/${PKG}.tar.gz.sha256"
+          cat "dist/${PKG}.tar.gz.sha256"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-${{ matrix.platform }}
+          path: |
+            dist/sinha-*-${{ matrix.platform }}.zip
+            dist/sinha-*-${{ matrix.platform }}.tar.gz
+            dist/sinha-*-${{ matrix.platform }}.*.sha256
+          if-no-files-found: error
+          retention-days: 5
+
+  # --------------------------------------------------------------- 5. benchmarks
+  benchmark:
+    name: Benchmark ${{ matrix.platform }}
+    needs: [verify]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            os: ubuntu-latest
+            kind: linux
+          - platform: windows
+            os: windows-latest
+            kind: windows
+            msystem: UCRT64
+            msys-prefix: ucrt-x86_64
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - uses: msys2/setup-msys2@v2
+        if: matrix.kind == 'windows'
+        with:
+          msystem: ${{ matrix.msystem }}
+          install: >-
+            mingw-w64-${{ matrix.msys-prefix }}-gcc
+            mingw-w64-${{ matrix.msys-prefix }}-cmake
+            mingw-w64-${{ matrix.msys-prefix }}-ninja
+
+      - name: Run quick benchmark (Linux)
+        if: matrix.kind == 'linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DSINHA_BUILD_TESTS=OFF -DSINHA_BUILD_TOOLS=OFF -DSINHA_BUILD_BENCHMARKS=ON
+          cmake --build build --target sinha_bench -j 4
+          mkdir -p dist
+          ./build/bin/sinha_bench --quick > "dist/benchmark-${{ matrix.platform }}.md"
+          cat "dist/benchmark-${{ matrix.platform }}.md"
+
+      - name: Run quick benchmark (Windows)
+        if: matrix.kind == 'windows'
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DSINHA_BUILD_TESTS=OFF -DSINHA_BUILD_TOOLS=OFF -DSINHA_BUILD_BENCHMARKS=ON
+          cmake --build build --target sinha_bench -j 4
+          mkdir -p dist
+          ./build/bin/sinha_bench.exe --quick > "dist/benchmark-${{ matrix.platform }}.md"
+          cat "dist/benchmark-${{ matrix.platform }}.md"
+
+      - name: Upload benchmark results
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-${{ matrix.platform }}
+          path: dist/benchmark-${{ matrix.platform }}.md
+          if-no-files-found: error
+          retention-days: 5
+
+  # ---------------------------------------------------- 6. release assets + notes
+  release:
+    name: Publish release assets and notes
+    needs: [verify, test, interop, build, benchmark]
+    # Build/test/interop must succeed; benchmark is best-effort and must never block assets.
+    if: ${{ always() && needs.verify.result == 'success' && needs.test.result == 'success' && needs.interop.result == 'success' && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release
+          pattern: build-*
+          merge-multiple: true
+
+      - name: Download benchmark artifacts
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          path: benchmarks
+          pattern: benchmark-*
+          merge-multiple: true
+
+      - name: Ensure benchmark directory exists
+        run: mkdir -p benchmarks
+
+      - name: Generate SHA256SUMS.txt
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release
+          shopt -s nullglob
+          files=(sinha-*.zip sinha-*.tar.gz)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No release archives downloaded" >&2
+            exit 1
+          fi
+          sha256sum "${files[@]}" | sort -k2 > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Compose release notes with benchmarks
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          TAG="${RELEASE_TAG}"
+          HAS_RELEASE=false
+          if gh release view "${TAG}" --json body --jq .body > existing_release_body.md 2>/dev/null; then
+            HAS_RELEASE=true
+          else
+            : > existing_release_body.md
+            echo "No GitHub Release found for ${TAG}; creating one with release notes."
+          fi
+          python3 .github/scripts/compose_release_notes.py \
+            existing_release_body.md release_notes.md benchmarks release \
+            "${VERSION}" "${REPOSITORY}" "${TAG}"
+          cat release_notes.md
+          if [ "${HAS_RELEASE}" = "true" ]; then
+            gh release edit "${TAG}" --notes-file release_notes.md
+          else
+            gh release create "${TAG}" --verify-tag \
+              --title "Sinha ${TAG}" --notes-file release_notes.md
+          fi
+          gh release upload "${TAG}" release/* --clobber
+          echo "Published release assets for ${TAG}"
