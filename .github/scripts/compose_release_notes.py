@@ -47,8 +47,10 @@ def human_size(size: int) -> str:
 def demote_headings(text: str) -> str:
     lines = []
     for line in text.splitlines():
-        if re.match(r"^#{1,4} ", line):
-            line = "##" + line
+        match = re.match(r"^(#{1,6}) (.*)$", line)
+        if match:
+            level = min(6, len(match.group(1)) + 3)
+            line = "#" * level + " " + match.group(2)
         lines.append(line)
     return "\n".join(lines)
 
@@ -161,7 +163,7 @@ def main() -> int:
         parts.append(f"#### {title}")
         if md_path.exists():
             body = md_path.read_text(encoding="utf-8").strip()
-            parts.append("```text\n" + body + "\n```")
+            parts.append(demote_headings(body))
         else:
             parts.append("_Benchmark results were not generated for this platform in this run._")
 

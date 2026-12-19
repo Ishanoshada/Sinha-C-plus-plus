@@ -116,7 +116,7 @@ cmake --build build --target docs
 ctest --test-dir build --output-on-failure
 ./build/bin/sinha selftest          # 90 built-in known-answer checks
 ./build/bin/sinha smoke             # Python-parity CLI smoke run
-./build/bin/sinha_bench --quick     # quick benchmark table
+./build/bin/sinha_bench --quick     # quick Markdown benchmark tables
 
 # Cross-language interop (requires the Python reference package sinha==1.2.0)
 python -m pip install "Sinha==1.2.0"
@@ -126,6 +126,19 @@ PYTHONUTF8=1 python scripts/interop.py
 `scripts/interop.py` drives `build/bin/sinha_interop` (or `$SINHA_INTEROP_BIN`) and compares primitives, encoding, KDF, AEAD, RSA, sealed keys, JWT, and issuer behavior against Python `sinha` 1.2.0 (190 checks). Use `SINHA_PYTHON_PATH=/path/to/sinha` to test against a local Python checkout.
 
 On Windows PowerShell, use `$env:PYTHONUTF8=1` before running the Python script and add `C:\msys64\ucrt64\bin;build\bin` to `PATH` when invoking binaries directly.
+
+## Benchmarks
+
+`sinha_bench` mirrors the Rust benchmark suite: it measures the C++ library directly (no Python or external packages), warms up each operation, auto-scales loops, and reports median and throughput GitHub-flavoured Markdown tables for `aead`, `kdf`, `rsa`, and `jwt`.
+
+```bash
+./build/bin/sinha_bench                                  # full run, Markdown tables
+./build/bin/sinha_bench --quick                          # CI smoke run (skips 1 MB)
+./build/bin/sinha_bench --only jwt rsa                   # pick sections
+./build/bin/sinha_bench --json benchmark_results.json > benchmark_results.md
+```
+
+On publish, `.github/workflows/release.yml` runs the full benchmark on Linux and Windows, uploads the Markdown/JSON artifacts, and embeds the tables directly in the GitHub Release notes (composed by `.github/scripts/compose_release_notes.py`).
 
 ## CLI Usage
 

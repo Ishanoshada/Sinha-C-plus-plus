@@ -368,7 +368,7 @@ jobs:
             mingw-w64-${{ matrix.msys-prefix }}-cmake
             mingw-w64-${{ matrix.msys-prefix }}-ninja
 
-      - name: Run quick benchmark (Linux)
+      - name: Run benchmark (Linux)
         if: matrix.kind == 'linux'
         shell: bash
         run: |
@@ -377,10 +377,11 @@ jobs:
             -DSINHA_BUILD_TESTS=OFF -DSINHA_BUILD_TOOLS=OFF -DSINHA_BUILD_BENCHMARKS=ON
           cmake --build build --target sinha_bench -j 4
           mkdir -p dist
-          ./build/bin/sinha_bench --quick > "dist/benchmark-${{ matrix.platform }}.md"
+          ./build/bin/sinha_bench --json dist/benchmark-${{ matrix.platform }}.json \
+            > "dist/benchmark-${{ matrix.platform }}.md"
           cat "dist/benchmark-${{ matrix.platform }}.md"
 
-      - name: Run quick benchmark (Windows)
+      - name: Run benchmark (Windows)
         if: matrix.kind == 'windows'
         shell: msys2 {0}
         run: |
@@ -389,14 +390,17 @@ jobs:
             -DSINHA_BUILD_TESTS=OFF -DSINHA_BUILD_TOOLS=OFF -DSINHA_BUILD_BENCHMARKS=ON
           cmake --build build --target sinha_bench -j 4
           mkdir -p dist
-          ./build/bin/sinha_bench.exe --quick > "dist/benchmark-${{ matrix.platform }}.md"
+          ./build/bin/sinha_bench.exe --json "dist/benchmark-${{ matrix.platform }}.json" \
+            > "dist/benchmark-${{ matrix.platform }}.md"
           cat "dist/benchmark-${{ matrix.platform }}.md"
 
       - name: Upload benchmark results
         uses: actions/upload-artifact@v4
         with:
           name: benchmark-${{ matrix.platform }}
-          path: dist/benchmark-${{ matrix.platform }}.md
+          path: |
+            dist/benchmark-${{ matrix.platform }}.md
+            dist/benchmark-${{ matrix.platform }}.json
           if-no-files-found: error
           retention-days: 5
 
