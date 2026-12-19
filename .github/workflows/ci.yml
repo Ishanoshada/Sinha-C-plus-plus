@@ -42,6 +42,18 @@ jobs:
       - name: Quick benchmark
         run: ./build/bin/sinha_bench --quick
 
+      - name: Examples smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash examples/01-cli-hash-mac/run.sh
+          bash examples/02-cli-encrypt-decrypt/run.sh
+          bash examples/03-cli-rsa/run.sh
+          bash examples/04-cli-jwt/run.sh
+          bash examples/05-cpp-api/build-and-run.sh
+          bash examples/06-c-api/build-and-run.sh
+          bash examples/10-linux-shared-library/build-and-run.sh
+
   # ----------------------------------------------------------------- Windows
   windows:
     name: Build and test (${{ matrix.name }})
@@ -136,6 +148,19 @@ jobs:
 
       - name: Node.js WebAssembly smoke test
         run: node build-web/web/smoke_node.js
+
+      - name: Node.js WebAssembly example smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check examples/08-web-browser/app.js
+          node examples/09-node-wasm-cli/sinha-wasm-cli.js version
+          HASH=$(node examples/09-node-wasm-cli/sinha-wasm-cli.js hash "hello wasm")
+          test -n "$HASH"
+          CIPHER=$(node examples/09-node-wasm-cli/sinha-wasm-cli.js encrypt "demo password" "hello wasm")
+          test -n "$CIPHER"
+          PLAIN=$(node examples/09-node-wasm-cli/sinha-wasm-cli.js decrypt "demo password" "$CIPHER")
+          test "$PLAIN" = "hello wasm"
 
   # --------------------------------------------------------------- Doxygen
   docs:

@@ -433,6 +433,21 @@ jobs:
       - name: Ensure benchmark directory exists
         run: mkdir -p benchmarks
 
+      - name: Package examples
+        shell: bash
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          if ! command -v zip >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y zip
+          fi
+          PKG="sinha-${VERSION}-examples.zip"
+          (cd . && zip -q -r "release/${PKG}" examples README.md SECURITY.md LICENSE)
+          (cd release && sha256sum "${PKG}" > "${PKG}.sha256")
+          ls -l "release/${PKG}" "release/${PKG}.sha256"
+          cat "release/${PKG}.sha256"
+
       - name: Generate SHA256SUMS.txt
         shell: bash
         run: |

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sinha C++ WebAssembly Example</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { font-family: system-ui, sans-serif; margin: 0; padding: 2rem; background: #10141d; color: #e8eaf0; }
+    main { max-width: 900px; margin: 0 auto; }
+    h1 { margin-top: 0; font-size: 1.55rem; }
+    .badge { color: #f5c451; }
+    label { display: block; margin-top: 1rem; color: #aeb7c8; font-size: .9rem; }
+    input, textarea { width: 100%; box-sizing: border-box; margin-top: .35rem; padding: .55rem;
+      border: 1px solid #303a4d; border-radius: 8px; background: #192030; color: #e8eaf0; font: inherit; }
+    textarea { min-height: 100px; font-family: ui-monospace, monospace; font-size: .85rem; }
+    .row { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+    button { font: inherit; padding: .5rem .85rem; border: 1px solid #3a4a66; border-radius: 8px;
+      background: #22304a; color: #e8eaf0; cursor: pointer; }
+    button:hover { background: #2c3f61; }
+    button:disabled { opacity: .5; cursor: wait; }
+    .error { color: #ff7b72; white-space: pre-wrap; margin-top: .75rem; }
+    .note { color: #93a0b5; font-size: .82rem; line-height: 1.5; margin-top: 1.5rem; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Sinha <span class="badge">WebAssembly</span> Example App</h1>
+  <p id="status">Loading sinha_web.js…</p>
+
+  <label for="password">Password / MAC key</label>
+  <input id="password" type="text" value="correct horse battery staple" autocomplete="off">
+
+  <label for="text">Plaintext message</label>
+  <textarea id="text">Sinha on the web from the examples folder</textarea>
+
+  <label for="ciphertext">Ciphertext (Sinhala letters)</label>
+  <textarea id="ciphertext" placeholder="Click Encrypt to fill this field"></textarea>
+
+  <div class="row">
+    <button id="btn-version" disabled>Version</button>
+    <button id="btn-hash" disabled>Hash</button>
+    <button id="btn-mac" disabled>MAC</button>
+    <button id="btn-encrypt" disabled>Encrypt</button>
+    <button id="btn-decrypt" disabled>Decrypt</button>
+    <button id="btn-keygen" disabled>Demo RSA Keygen</button>
+    <button id="btn-selftest" disabled>Self-test</button>
+  </div>
+
+  <label for="output">Output</label>
+  <textarea id="output" readonly></textarea>
+  <div id="err" class="error"></div>
+
+  <p class="note">
+    The browser facade uses a deliberately low-cost demo KDF (logn=14) for interactive
+    encryption; native builds use memory-hard logn=20. Sinha is experimental and has not
+    received independent cryptanalysis — do not use it for real secrets.
+  </p>
+</main>
+<script src="sinha_web.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

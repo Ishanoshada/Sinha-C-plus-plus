@@ -22,6 +22,7 @@ Prebuilt artifacts are attached to [GitHub Releases](https://github.com/Ishanosh
 | Windows 32-bit (x86) | `sinha-<version>-windows-x86.zip` | Same layout for 32-bit Windows (`libgcc_s_dw2-1.dll`) |
 | Linux 64-bit (x64) | `sinha-<version>-linux-x64.zip` | `bin/sinha`, shared/static libraries, headers, test data, docs |
 | Web / WebAssembly | `sinha-<version>-web-wasm.zip` | `index.html`, `sinha_web.js`, `sinha_web.wasm`, Node smoke test, demo docs |
+| Examples (all platforms) | `sinha-<version>-examples.zip` | 10 runnable apps for CLI, DLL, C ABI, `.so`, and WebAssembly |
 
 Separate component archives are published in ZIP form as well:
 
@@ -250,6 +251,18 @@ Compile with `-Iinclude` and link `sinha` (define `SINHA_USE_SHARED` when consum
 ## WebAssembly
 
 The `web/` directory provides `sinha_web.cpp` (an `extern "C"` facade over the C++ library) and a browser demo (`index.html`). The Emscripten build uses Web Crypto (`crypto.getRandomValues`) or Node `crypto.randomFillSync` for randomness, enables memory growth, and runs a Node smoke test in CI (`node build-web/web/smoke_node.js`). The browser demo uses a deliberately low-cost KDF (`logn=14`, ~1 MiB) for interactive use; native defaults use `logn=20` (64 MiB). See [web/README.md](web/README.md).
+
+## Examples
+
+The [`examples/`](examples/) folder contains 10 runnable example apps covering:
+
+- CLI usage on Windows (`sinha.exe`) and Linux/macOS (`sinha`): hash/MAC/check codes, file encryption, RSA, and Sinhala-JWT.
+- Native C++17 and C ABI applications linking `sinha.dll` / `libsinha.so` / `libsinha.a`.
+- A Windows runtime `LoadLibraryA` / `GetProcAddress` DLL loader demo.
+- Browser and Node.js WebAssembly apps using `sinha_web.js` + `sinha_web.wasm`.
+- A Linux shared-library build-and-run example.
+
+See [examples/README.md](examples/README.md) for the full index and run instructions.
 
 ## Security Notes and Limits
 

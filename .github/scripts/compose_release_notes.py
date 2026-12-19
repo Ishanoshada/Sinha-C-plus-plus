@@ -19,6 +19,7 @@ PLATFORMS = [
     ("windows-x86", "Windows 32-bit (x86)"),
     ("linux-x64", "Linux 64-bit (x64)"),
     ("web-wasm", "Web / WebAssembly"),
+    ("examples", "Examples (all 10 apps)"),
 ]
 
 BENCHMARKS = [
@@ -64,7 +65,7 @@ def artifact_info(name: str) -> tuple[int, int, str]:
     for platform_index, (key, label) in enumerate(PLATFORMS):
         for suffix, (kind, kind_index) in KINDS:
             if f"-{key}{suffix}." in name:
-                title = label if key == "web-wasm" else f"{label} \u2014 {kind}"
+                title = label if key in ("web-wasm", "examples") else f"{label} \u2014 {kind}"
                 return platform_index, kind_index, title
     return len(PLATFORMS), 99, "Other"
 

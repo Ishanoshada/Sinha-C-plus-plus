@@ -3,6 +3,7 @@
 /build-*/
 /dist/
 /docs/doxygen/
+examples/**/.build/
 CMakeCache.txt
 CMakeFiles/
 cmake_install.cmake
