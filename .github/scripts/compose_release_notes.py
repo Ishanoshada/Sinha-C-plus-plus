@@ -52,11 +52,21 @@ def demote_headings(text: str) -> str:
     return "\n".join(lines)
 
 
-def platform_label(name: str) -> str:
-    for key, label in PLATFORMS:
-        if f"-{key}." in name:
-            return label
-    return "Other"
+KINDS = [
+    ("", ("full package", 0)),
+    ("-dll", ("DLL library", 1)),
+    ("-so", ("shared library", 2)),
+    ("-cli", ("CLI", 3)),
+]
+
+
+def artifact_info(name: str) -> tuple[int, int, str]:
+    for platform_index, (key, label) in enumerate(PLATFORMS):
+        for suffix, (kind, kind_index) in KINDS:
+            if f"-{key}{suffix}." in name:
+                title = label if key == "web-wasm" else f"{label} \u2014 {kind}"
+                return platform_index, kind_index, title
+    return len(PLATFORMS), 99, "Other"
 
 
 def asset_url(repository: str, tag: str, name: str) -> str:
@@ -80,9 +90,12 @@ def main() -> int:
     existing = re.sub(r"(\s*\n---)+\s*$", "", existing).strip()
 
     artifacts = sorted(
-        p
-        for p in release_dir.iterdir()
-        if p.is_file() and p.name.startswith("sinha-") and (p.name.endswith(".zip") or p.name.endswith(".tar.gz"))
+        (
+            p
+            for p in release_dir.iterdir()
+            if p.is_file() and p.name.startswith("sinha-") and p.name.endswith(".zip")
+        ),
+        key=lambda p: (*artifact_info(p.name)[:2], p.name),
     )
 
     parts = [f"## Sinha v{version} \u2014 Downloads & Release Artifacts"]
@@ -102,8 +115,9 @@ def main() -> int:
             url = asset_url(repository, tag, path.name)
             digest_url = asset_url(repository, tag, path.name + ".sha256")
             download = f"[`{path.name}`]({url}) ([sha256]({digest_url}))"
+            _, _, label = artifact_info(path.name)
             rows.append(
-                f"| {platform_label(path.name)} | {download} | "
+                f"| {label} | {download} | "
                 f"{human_size(path.stat().st_size)} | `{sha256(path)}` |"
             )
         parts.append("\n".join(rows))
@@ -128,12 +142,14 @@ def main() -> int:
 
     parts.append("### Platform notes")
     parts.append(
-        "- **Windows 64-bit / 32-bit:** ZIP archives include `sinha.exe`, `sinha.dll`, "
+        "- **Windows 64-bit / 32-bit:** full ZIP archives include `sinha.exe`, `sinha.dll`, "
         "the import/static libraries, public headers, and the required MinGW runtime DLLs. "
-        "Extract the archive and run `sinha.exe` from the extracted folder.\n"
-        "- **Linux 64-bit:** extract the tarball and run `bin/sinha` "
-        "(the binary resolves `../lib/libsinha.so` via RPATH) or link against "
-        "`lib/libsinha.so` / `lib/libsinha.a` with headers from `include/`.\n"
+        "DLL-only archives provide the library and headers; CLI archives provide a standalone "
+        "`sinha.exe` with `sinha.dll`. Extract the archive and run `sinha.exe` from the extracted folder.\n"
+        "- **Linux 64-bit:** full ZIP archives include `bin/sinha`, `lib/libsinha.so`, "
+        "`lib/libsinha.a`, headers, test data, and docs. The `-so` archive contains the shared/static "
+        "libraries and headers; the `-cli` archive contains a runnable `bin/sinha` with `lib/libsinha.so` "
+        "(the binary resolves `../lib/libsinha.so` via RPATH).\n"
         "- **WebAssembly:** serve the extracted directory over HTTP(S) and open "
         "`index.html`; `sinha_web.js`, `sinha_web.wasm`, and a Node smoke test are included."
     )

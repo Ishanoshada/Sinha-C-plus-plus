@@ -203,6 +203,16 @@ jobs:
           PLATFORM: ${{ matrix.platform }}
         run: |
           set -euo pipefail
+          if ! command -v zip >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y zip
+          fi
+          make_zip() {
+            local dir="$1"
+            (cd dist && zip -q -r "${dir}.zip" "${dir}")
+            (cd dist && sha256sum "${dir}.zip" > "${dir}.zip.sha256")
+            ls -l "dist/${dir}.zip" "dist/${dir}.zip.sha256"
+            cat "dist/${dir}.zip.sha256"
+          }
           PKG="sinha-${VERSION}-${PLATFORM}"
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSINHA_BUILD_STATIC=ON
           cmake --build build -j 4
@@ -212,11 +222,28 @@ jobs:
           cp README.md SECURITY.md LICENSE "dist/${PKG}/"
           test -x "dist/${PKG}/bin/sinha"
           test -f "dist/${PKG}/lib/libsinha.so"
+          test -f "dist/${PKG}/lib/libsinha.a"
           test -f "dist/${PKG}/include/sinha_api.h"
-          tar -C dist -czf "dist/${PKG}.tar.gz" "${PKG}"
-          (cd dist && sha256sum "${PKG}.tar.gz" > "${PKG}.tar.gz.sha256")
-          ls -l "dist/${PKG}.tar.gz" "dist/${PKG}.tar.gz.sha256"
-          cat "dist/${PKG}.tar.gz.sha256"
+          make_zip "${PKG}"
+          SOPKG="${PKG}-so"
+          rm -rf "dist/${SOPKG}"
+          mkdir -p "dist/${SOPKG}/lib" "dist/${SOPKG}/include"
+          for so in "dist/${PKG}/lib/libsinha.so"*; do
+            cp -L "$so" "dist/${SOPKG}/lib/$(basename "$so")"
+          done
+          cp "dist/${PKG}/lib/libsinha.a" "dist/${SOPKG}/lib/"
+          cp -R "dist/${PKG}/include/." "dist/${SOPKG}/include/"
+          cp README.md SECURITY.md LICENSE "dist/${SOPKG}/"
+          make_zip "${SOPKG}"
+          CLIPKG="${PKG}-cli"
+          rm -rf "dist/${CLIPKG}"
+          mkdir -p "dist/${CLIPKG}/bin" "dist/${CLIPKG}/lib"
+          cp "dist/${PKG}/bin/sinha" "dist/${CLIPKG}/bin/sinha"
+          for so in "dist/${PKG}/lib/libsinha.so"*; do
+            cp -L "$so" "dist/${CLIPKG}/lib/$(basename "$so")"
+          done
+          cp README.md SECURITY.md LICENSE "dist/${CLIPKG}/"
+          make_zip "${CLIPKG}"
 
       - name: Build and package (Windows)
         if: matrix.kind == 'windows'
@@ -226,6 +253,13 @@ jobs:
           PLATFORM: ${{ matrix.platform }}
         run: |
           set -euo pipefail
+          make_zip() {
+            local dir="$1"
+            (cd dist && zip -q -r "${dir}.zip" "${dir}")
+            (cd dist && sha256sum "${dir}.zip" > "${dir}.zip.sha256")
+            ls -l "dist/${dir}.zip" "dist/${dir}.zip.sha256"
+            cat "dist/${dir}.zip.sha256"
+          }
           PKG="sinha-${VERSION}-${PLATFORM}"
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSINHA_BUILD_STATIC=ON
           cmake --build build -j 4
@@ -237,11 +271,25 @@ jobs:
           test -f "dist/${PKG}/bin/sinha.exe"
           test -f "dist/${PKG}/bin/sinha.dll"
           test -f "dist/${PKG}/lib/libsinha.dll.a"
+          test -f "dist/${PKG}/lib/libsinha.a"
           test -f "dist/${PKG}/include/sinha_api.h"
-          (cd dist && zip -q -r "${PKG}.zip" "${PKG}")
-          (cd dist && sha256sum "${PKG}.zip" > "${PKG}.zip.sha256")
-          ls -l "dist/${PKG}.zip" "dist/${PKG}.zip.sha256"
-          cat "dist/${PKG}.zip.sha256"
+          make_zip "${PKG}"
+          DLLPKG="${PKG}-dll"
+          rm -rf "dist/${DLLPKG}"
+          mkdir -p "dist/${DLLPKG}/bin" "dist/${DLLPKG}/lib" "dist/${DLLPKG}/include"
+          cp "dist/${PKG}/bin/"*.dll "dist/${DLLPKG}/bin/"
+          cp "dist/${PKG}/lib/libsinha.dll.a" "dist/${DLLPKG}/lib/"
+          cp "dist/${PKG}/lib/libsinha.a" "dist/${DLLPKG}/lib/"
+          cp -R "dist/${PKG}/include/." "dist/${DLLPKG}/include/"
+          cp README.md SECURITY.md LICENSE "dist/${DLLPKG}/"
+          make_zip "${DLLPKG}"
+          CLIPKG="${PKG}-cli"
+          rm -rf "dist/${CLIPKG}"
+          mkdir -p "dist/${CLIPKG}/bin"
+          cp "dist/${PKG}/bin/sinha.exe" "dist/${CLIPKG}/bin/"
+          cp "dist/${PKG}/bin/"*.dll "dist/${CLIPKG}/bin/"
+          cp README.md SECURITY.md LICENSE "dist/${CLIPKG}/"
+          make_zip "${CLIPKG}"
 
       - name: Build and package (WebAssembly)
         if: matrix.kind == 'wasm'
@@ -251,6 +299,9 @@ jobs:
           PLATFORM: ${{ matrix.platform }}
         run: |
           set -euo pipefail
+          if ! command -v zip >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y zip
+          fi
           PKG="sinha-${VERSION}-${PLATFORM}"
           emcmake cmake -S . -B build-web -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
@@ -269,19 +320,18 @@ jobs:
           done
           cp README.md SECURITY.md LICENSE "dist/${PKG}/"
           cp web/README.md "dist/${PKG}/WEB-DEMO.md"
-          tar -C dist -czf "dist/${PKG}.tar.gz" "${PKG}"
-          (cd dist && sha256sum "${PKG}.tar.gz" > "${PKG}.tar.gz.sha256")
-          ls -l "dist/${PKG}.tar.gz" "dist/${PKG}.tar.gz.sha256"
-          cat "dist/${PKG}.tar.gz.sha256"
+          (cd dist && zip -q -r "${PKG}.zip" "${PKG}")
+          (cd dist && sha256sum "${PKG}.zip" > "${PKG}.zip.sha256")
+          ls -l "dist/${PKG}.zip" "dist/${PKG}.zip.sha256"
+          cat "dist/${PKG}.zip.sha256"
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
           name: build-${{ matrix.platform }}
           path: |
-            dist/sinha-*-${{ matrix.platform }}.zip
-            dist/sinha-*-${{ matrix.platform }}.tar.gz
-            dist/sinha-*-${{ matrix.platform }}.*.sha256
+            dist/sinha-*-${{ matrix.platform }}*.zip
+            dist/sinha-*-${{ matrix.platform }}*.sha256
           if-no-files-found: error
           retention-days: 5
 
@@ -389,7 +439,7 @@ jobs:
           set -euo pipefail
           cd release
           shopt -s nullglob
-          files=(sinha-*.zip sinha-*.tar.gz)
+          files=(sinha-*.zip)
           if [ "${#files[@]}" -eq 0 ]; then
             echo "No release archives downloaded" >&2
             exit 1

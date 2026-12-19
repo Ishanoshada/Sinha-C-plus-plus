@@ -20,8 +20,18 @@ Prebuilt artifacts are attached to [GitHub Releases](https://github.com/Ishanosh
 | --- | --- | --- |
 | Windows 64-bit (x64) | `sinha-<version>-windows-x64.zip` | `sinha.exe`, `sinha.dll`, import + static libs, headers, MinGW runtime DLLs |
 | Windows 32-bit (x86) | `sinha-<version>-windows-x86.zip` | Same layout for 32-bit Windows (`libgcc_s_dw2-1.dll`) |
-| Linux 64-bit (x64) | `sinha-<version>-linux-x64.tar.gz` | `bin/sinha`, shared/static libraries, headers, test data, docs |
-| Web / WebAssembly | `sinha-<version>-web-wasm.tar.gz` | `index.html`, `sinha_web.js`, `sinha_web.wasm`, Node smoke test, demo docs |
+| Linux 64-bit (x64) | `sinha-<version>-linux-x64.zip` | `bin/sinha`, shared/static libraries, headers, test data, docs |
+| Web / WebAssembly | `sinha-<version>-web-wasm.zip` | `index.html`, `sinha_web.js`, `sinha_web.wasm`, Node smoke test, demo docs |
+
+Separate component archives are published in ZIP form as well:
+
+| Component | Archive | Contents |
+| --- | --- | --- |
+| Windows DLL library (x64) | `sinha-<version>-windows-x64-dll.zip` | `sinha.dll`, import/static libraries, headers, MinGW runtime DLLs |
+| Windows DLL library (x86) | `sinha-<version>-windows-x86-dll.zip` | Same for 32-bit Windows |
+| Linux shared library (x64) | `sinha-<version>-linux-x64-so.zip` | `libsinha.so`, versioned `.so` files, `libsinha.a`, headers |
+| Windows CLI (x64 / x86) | `sinha-<version>-windows-{x64,x86}-cli.zip` | `sinha.exe`, `sinha.dll`, MinGW runtime DLLs |
+| Linux CLI (x64) | `sinha-<version>-linux-x64-cli.zip` | `bin/sinha` with its `lib/libsinha.so` runtime library |
 
 Each archive has a matching `.sha256` file and `SHA256SUMS.txt`; release notes include direct download links, sizes, and SHA-256 digests. Linux archives include headers and libraries for linking; Windows archives include `include/` and both `libsinha.dll.a` and `libsinha.a`. The Windows archives bundle the MinGW runtime DLLs needed by the binaries.
 
@@ -92,6 +102,7 @@ See [web/README.md](web/README.md) for serving the browser demo and using the Ja
 ### Documentation
 
 ```bash
+mkdir -p docs/doxygen
 doxygen Doxyfile        # generates docs/doxygen/html/index.html
 # or, with Doxygen installed:
 cmake -S . -B build -DSINHA_BUILD_DOCS=ON
@@ -251,7 +262,7 @@ The `web/` directory provides `sinha_web.cpp` (an `extern "C"` facade over the C
 ## Releases and CI
 
 - `.github/workflows/ci.yml` runs Linux and Windows (x64 + 32-bit x86) builds, unit tests, CLI self-test/smoke, quick benchmarks, 190-check Python interop, the WebAssembly smoke test, and Doxygen HTML generation.
-- `.github/workflows/release.yml` runs only when a GitHub Release is published (`release: types: [published]`). It verifies the release tag against both `CMakeLists.txt` and `include/sinha/common.hpp`, runs tests/interop, builds and packages `windows-x64`, `windows-x86`, `linux-x64`, and `web-wasm` archives with SHA-256 checksums, runs best-effort benchmarks, composes release notes with download links, sizes, hashes, and benchmark tables (links point to `https://github.com/Ishanoshada/Sinha-C-plus-plus/releases/download/<tag>/<asset>`), then updates the release and uploads all assets.
+- `.github/workflows/release.yml` runs only when a GitHub Release is published (`release: types: [published]`). It verifies the release tag against both `CMakeLists.txt` and `include/sinha/common.hpp`, runs tests/interop, builds and packages `windows-x64`, `windows-x86`, `linux-x64`, and `web-wasm` ZIP archives plus separate DLL, shared-library, and CLI ZIP archives with SHA-256 checksums, runs best-effort benchmarks, composes release notes with download links, sizes, hashes, and benchmark tables (links point to `https://github.com/Ishanoshada/Sinha-C-plus-plus/releases/download/<tag>/<asset>`), then updates the release and uploads all assets.
 
 ## Platform Support Summary
 

@@ -150,5 +150,6 @@ jobs:
 
       - name: Generate Doxygen HTML
         run: |
+          mkdir -p docs/doxygen
           doxygen Doxyfile
           test -f docs/doxygen/html/index.html
