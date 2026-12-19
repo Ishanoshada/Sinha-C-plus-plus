@@ -14,7 +14,7 @@ The port matches the upstream Python wire format byte-for-byte (verified by a 19
 
 ## Downloads
 
-Prebuilt artifacts are attached to [GitHub Releases](https://github.com/ishanoshada/Sinha-C++/releases/latest). Each release contains:
+Prebuilt artifacts are attached to [GitHub Releases](https://github.com/Ishanoshada/Sinha-C-plus-plus/releases/latest). Each release contains:
 
 | Platform | Archive | Contents |
 | --- | --- | --- |
@@ -251,7 +251,7 @@ The `web/` directory provides `sinha_web.cpp` (an `extern "C"` facade over the C
 ## Releases and CI
 
 - `.github/workflows/ci.yml` runs Linux and Windows (x64 + 32-bit x86) builds, unit tests, CLI self-test/smoke, quick benchmarks, 190-check Python interop, the WebAssembly smoke test, and Doxygen HTML generation.
-- `.github/workflows/release.yml` runs only when a GitHub Release is published (`release: types: [published]`). It verifies the release tag against both `CMakeLists.txt` and `include/sinha/common.hpp`, runs tests/interop, builds and packages `windows-x64`, `windows-x86`, `linux-x64`, and `web-wasm` archives with SHA-256 checksums, runs best-effort benchmarks, composes release notes with download links, sizes, hashes, and benchmark tables (links point to `https://github.com/ishanoshada/Sinha-C++/releases/download/<tag>/<asset>`), then updates the release and uploads all assets.
+- `.github/workflows/release.yml` runs only when a GitHub Release is published (`release: types: [published]`). It verifies the release tag against both `CMakeLists.txt` and `include/sinha/common.hpp`, runs tests/interop, builds and packages `windows-x64`, `windows-x86`, `linux-x64`, and `web-wasm` archives with SHA-256 checksums, runs best-effort benchmarks, composes release notes with download links, sizes, hashes, and benchmark tables (links point to `https://github.com/Ishanoshada/Sinha-C-plus-plus/releases/download/<tag>/<asset>`), then updates the release and uploads all assets.
 
 ## Platform Support Summary
 
