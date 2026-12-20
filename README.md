@@ -304,3 +304,5 @@ See [examples/README.md](examples/README.md) for the full index and run instruct
 ## License
 
 MIT — see [LICENSE](LICENSE). Security policy — see [SECURITY.md](SECURITY.md).
+
+![Views](https://dynamic-repo-badges.vercel.app/svg/count/7/Repository%20Views/sinha)
